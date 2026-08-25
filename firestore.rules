@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'musadixsolution@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // Validation Helpers
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 256 &&
+             data.name is string && data.name.size() <= 128 &&
+             data.role is string && (data.role == 'admin' || data.role == 'head_office' || data.role == 'franchise_admin' || data.role == 'counselor');
+    }
+
+    function isValidUniversity(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.name is string && data.name.size() <= 256 &&
+             data.country is string && data.country.size() <= 64 &&
+             data.city is string && data.city.size() <= 64;
+    }
+
+    function isValidCourse(data) {
+      return data.course_id is string && data.course_id.size() <= 64 &&
+             data.university_id is string && data.university_id.size() <= 64 &&
+             data.university_name is string && data.university_name.size() <= 256 &&
+             data.country is string && data.country.size() <= 64 &&
+             data.course_name is string && data.course_name.size() <= 256 &&
+             data.discipline is string && data.discipline.size() <= 128 &&
+             data.level is string && data.level.size() <= 64;
+    }
+
+    function isValidStudentLead(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.student_name is string && data.student_name.size() <= 128 &&
+             data.email is string && data.email.size() <= 256 &&
+             data.phone is string && data.phone.size() <= 64 &&
+             data.counselor_id is string && data.counselor_id.size() <= 128 &&
+             data.franchise_id is string && data.franchise_id.size() <= 64 &&
+             data.course_id is string && data.course_id.size() <= 64 &&
+             data.university_id is string && data.university_id.size() <= 64 &&
+             data.status is string && data.status.size() <= 64;
+    }
+
+    function isValidCounselingMeeting(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.student_name is string && data.student_name.size() <= 128 &&
+             data.student_email is string && data.student_email.size() <= 256 &&
+             data.counselor_email is string && data.counselor_email.size() <= 256 &&
+             data.title is string && data.title.size() <= 256 &&
+             data.start_time is string && data.start_time.size() <= 64 &&
+             data.end_time is string && data.end_time.size() <= 64;
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (request.auth.uid == userId || isAdmin());
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (request.auth.uid == userId || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Universities Collection
+    match /universities/{universityId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(universityId) && isValidUniversity(incoming());
+      allow update: if isSignedIn() && isValidId(universityId) && isValidUniversity(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Courses Collection
+    match /courses/{courseId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(courseId) && isValidCourse(incoming());
+      allow update: if isSignedIn() && isValidId(courseId) && isValidCourse(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Student Leads Collection
+    match /student_leads/{leadId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(leadId) && isValidStudentLead(incoming());
+      allow update: if isSignedIn() && isValidId(leadId) && isValidStudentLead(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Counseling Meetings Collection (Google Calendar & Meet integration)
+    match /counseling_meetings/{meetingId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(meetingId) && isValidCounselingMeeting(incoming());
+      allow update: if isSignedIn() && isValidId(meetingId) && isValidCounselingMeeting(incoming());
+      allow delete: if isSignedIn();
+    }
+  }
+}
